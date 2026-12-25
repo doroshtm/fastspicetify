@@ -1,0 +1,30 @@
+/* the few of Spotify's own rules that themes build on, written from what they do.
+   everything a theme does not touch keeps spotifast's look instead */
+:root {
+    --background-base: var(--spice-main);
+    --background-highlight: var(--spice-highlight);
+    --background-press: var(--spice-main);
+    --background-elevated-base: var(--spice-main-elevated);
+    --background-elevated-highlight: var(--spice-highlight-elevated);
+    --background-elevated-press: var(--spice-highlight);
+    --background-tinted-base: rgba(var(--spice-rgb-selected-row), .1);
+    --background-tinted-highlight: rgba(var(--spice-rgb-selected-row), .14);
+    --background-tinted-press: rgba(var(--spice-rgb-selected-row), .08);
+    --text-base: var(--spice-text);
+    --text-subdued: var(--spice-subtext);
+    --text-bright-accent: var(--spice-button-active);
+    --text-negative: var(--spice-notification-error);
+    --essential-base: var(--spice-text);
+    --essential-subdued: var(--spice-misc);
+    --essential-bright-accent: var(--spice-button);
+}
+.encore-bright-accent-set { --background-base: var(--spice-button); --background-highlight: var(--spice-button-active); }
+:where([data-part="window"]) { background-color: var(--spice-sidebar); }
+:where([data-part="main"], [data-part="right-panel-content"]) { background-color: var(--background-base); }
+:where([data-part="sidebar"]) { background-color: var(--spice-sidebar); }
+:where([data-part="top-bar"]) { background-color: var(--spice-main); }
+:where([data-part="player-area"]) { background-color: var(--spice-player); }
+:where([data-part="menu"], [data-part="modal"], [data-part="toast"]) { background-color: var(--spice-main-elevated); }
+:where([data-part="player-title"], [data-part="track-title"], [data-part="library-row-title"], [data-part="library-title"], [data-part="card-title"], [data-part="shelf-title"], [data-part="home-title"], [data-part="header-title"], [data-part="shortcut-name"], [data-part="menu-text"]) { color: var(--spice-text); }
+:where([data-part="player-artist"], [data-part="track-artist"], [data-part="track-text"], [data-part="track-time"], [data-part="track-number"], [data-part="library-row-subtitle"], [data-part="card-subtitle"], [data-part="header-details"], [data-part="playback-time"], [data-part="playback-remaining"], [data-part="nav-link"], [data-part="library-link"]) { color: var(--spice-subtext); }
+:where([data-part="nav-link-active"], [data-part="library-link-active"]) { color: var(--spice-text); }

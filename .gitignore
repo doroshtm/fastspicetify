@@ -1,0 +1,6 @@
+target/
+/spotifast/
+/baseline/
+/dist/
+/work/
+*.log
