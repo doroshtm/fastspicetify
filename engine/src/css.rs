@@ -36,6 +36,9 @@ pub struct Sheet {
     // rules by the class, id or tag their last part names, so few are tried on each node
     byName: HashMap<String, Vec<usize>>,
     others: Vec<usize>,
+    // what each animation ends with
+    lastFrames: HashMap<String, Vec<Declaration>>,
+    pointed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,6 +66,14 @@ impl Sheet {
     // whether the window's size decides any rule, so it only matters where it does
     pub fn dependsOnSize(&self) -> bool {
         return self.blocks.iter().flat_map(|block| &block.media).any(|media| media.contains("width") || media.contains("height"));
+    }
+
+    pub fn lastFrame(&self, animation: &str) -> &[Declaration] {
+        return self.lastFrames.get(animation).map(Vec::as_slice).unwrap_or_default();
+    }
+
+    pub fn followsPointer(&self) -> bool {
+        return self.pointed;
     }
 
     fn readRules(&mut self, source: &str, parent: Option<&str>, around: &Around, depth: u32) {
@@ -94,7 +105,13 @@ impl Sheet {
                     "layer" | "supports" | "scope" if !condition.contains("not") => {
                         self.readRules(body, parent, around, depth + 1);
                     }
-                    // keyframes, fonts and the like draw nothing by themselves
+                    "keyframes" | "-webkit-keyframes" => {
+                        let last = items(body).into_iter().find(|(at, _)| split(at, ',').iter().any(|at| matches!(*at, "to" | "100%")));
+                        if let Some((_, Some(last))) = last {
+                            self.lastFrames.insert(condition.trim().to_string(), declarations(last, &[]));
+                        }
+                    }
+                    // fonts and the like draw nothing by themselves
                     _ => {}
                 }
                 continue;
@@ -117,6 +134,7 @@ impl Sheet {
         if declarations.is_empty() {
             return;
         }
+        self.pointed |= [":hover", ":active", ":focus"].iter().any(|state| selector.contains(state));
         let Some(rules) = Rule::parseList(selector) else {
             return;
         };

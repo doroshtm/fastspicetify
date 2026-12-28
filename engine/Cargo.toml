@@ -1,6 +1,6 @@
 [package]
 name = "fastspicetify"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.98"
 description = "Spicetify themes for spotifast, without a browser"
@@ -16,3 +16,5 @@ cssparser = "0.38"
 precomputed-hash = "0.1"
 # runs theme.js: a small interpreter compiled into the app
 rquickjs = { version = "0.15", default-features = false, features = ["std", "loader"] }
+# lays out what extensions draw themselves: flexbox, grid and blocks
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout", "float_layout", "content_size", "parse"] }

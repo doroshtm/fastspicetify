@@ -17,7 +17,13 @@ function Invoke-Checked([string]$program, [string[]]$arguments) {
 if(-not (Test-Path "$root\spotifast")) {
     # the patch has unix line endings, so the checkout needs them too
     Invoke-Checked git @('clone', '--depth', '1', '--branch', "v$version", '-c', 'core.autocrlf=false', 'https://github.com/crmne/spotifast.git', "$root\spotifast")
-    Invoke-Checked git @('-C', "$root\spotifast", 'apply', "$root\patches\spotifast-$version.patch")
+    try {
+        Invoke-Checked git @('-C', "$root\spotifast", 'apply', "$root\patches\spotifast-$version.patch")
+    } catch {
+        # without the patch it would build the original app the next time
+        Remove-Item -Recurse -Force "$root\spotifast"
+        throw
+    }
 }
 
 # milkdrop needs clang and vcpkg, and the Soloist adapter is only tested with Microsoft's compiler
@@ -27,13 +33,13 @@ if($Demo) {
 }
 Push-Location "$root\spotifast"
 try {
-    Invoke-Checked $cargo (@('build', '--release') + $features)
+    Invoke-Checked $cargo (@('build', '--release', '--target-dir', "$root\spotifast\target") + $features)
 } finally {
     Pop-Location
 }
 Push-Location "$root\engine"
 try {
-    Invoke-Checked $cargo @('build', '--release')
+    Invoke-Checked $cargo @('build', '--release', '--target-dir', "$root\engine\target")
 } finally {
     Pop-Location
 }

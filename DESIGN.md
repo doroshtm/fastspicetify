@@ -1,6 +1,6 @@
 # How fastspicetify works
 
-Spicetify themes, including `user.css`, `color.ini` and `theme.js`, on a patched [spotifast](https://github.com/crmne/spotifast). The app stays native: no webview and no browser engine.
+Spicetify themes, including `user.css`, `color.ini` and `theme.js`, and extensions, on a patched [spotifast](https://github.com/crmne/spotifast). The app stays native: no webview and no browser engine.
 
 ## Parts
 
@@ -11,6 +11,20 @@ Spicetify themes, including `user.css`, `color.ini` and `theme.js`, on a patched
 5. **Backdrop** (`src/spice/backdrop.rs`, `warp.rs` in the patch). A picture behind the app is shrunk, blurred and coloured once per song into one small texture. Moving covers follow the arithmetic of `@kawarp/core` (MIT, Better Lyrics), the library most of these themes load, and match its reference frames.
 6. **Themes page** (`engine/src/market.rs`, and `src/ui/themes.rs` and `src/spice/store.rs` in the patch). Reads the catalogue Spicetify's Marketplace uses and honours its blocklist.
 
+## Extensions
+
+Each extension has a script engine of its own, so one that fails or is stopped leaves the others alone.
+
+1. **Spicetify's interface** (`runtime/extension.js`). Menus, popups, buttons, shortcuts, the player, the queue and the library. React is Preact, which behaves the same and is 26 KB.
+2. **Drawing** (`engine/src/flow.rs`, `layout.rs`). What an extension puts in the page is styled by the same CSS engine as themes, laid out with [taffy](https://github.com/DioxusLabs/taffy) and handed over as boxes, words, pictures and fields, which `src/spice/shown.rs` in the patch paints. It is worked out again only when something changes.
+3. **The app's parts** (`src/spice/extensions.rs` in the patch). Buttons and menu entries are drawn by the app in its own style. Marks on the progress bar, and clicks on it, work because the page knows where the app drew it.
+4. **Questions to Spotify.** GraphQL, Cosmos and Web API requests are turned into Web API reads that the app makes itself. An extension only sees a stand-in for the sign-in.
+5. **The internet.** Only https, only servers whose name is in the extension's own code, never this computer's network whatever a name stands for, and at most 8 MB an answer.
+6. **What cannot be taken back.** Removing saved songs other than the one playing, opening a web page, pressing the app's own controls and closing the app only work within 3 seconds of a click or key the extension received. Playlists can never be changed.
+7. **Limits.** Scripts, selectors and layout share a quarter of a second for each call, and three misses stop the extension and take away what it drew. It may have the app hold 64 MB. One that closes the app while it starts is switched off the next time.
+
+What is left out: writing to playlists, removing from the queue, WebGL, video, sound, workers, web sockets and IndexedDB. The catalogue marks the best known ones that depend on those.
+
 ## Speed
 
 | What | Limit |
@@ -19,7 +33,7 @@ Spicetify themes, including `user.css`, `color.ini` and `theme.js`, on a patched
 | Still theme | No more redraws than stock |
 | Song change | Scripts and restyle together fit in one 16 ms frame for ordinary themes |
 | Script memory | 64 MB hard cap per theme |
-| Playback progress events | Only sent if a script listens, at most once a second, never while the window is hidden |
+| Playback progress events | Only sent if a script listens, at most once a second for themes and four times for extensions, never while the window is hidden |
 | Moving background | 15 redraws a second, half without focus, none when paused, hidden or asked for less motion |
 | Words a script rewrites, such as the song's time | No restyling |
 | Endless script | Stopped by a time limit; the app carries on |
@@ -35,6 +49,16 @@ Measured in demo mode, playing a song (`tools/measure.ps1`):
 | Dribbblish Dynamic | 4.1 | 0.4 ms | 92 MB |
 | Hazy | 4.1 | 0.17 ms | 93 MB |
 
+With extensions, in the same demo:
+
+| | Redraws a second | Their code per redraw | Private memory |
+|---|---|---|---|
+| None on | 4.1 | 0.002 ms | 87 to 91 MB |
+| Six of Spicetify's own | 4.1 | 0.05 ms | 99 MB |
+| With Loopy Loop too, which follows the song | 5.1 | 0.5 ms | 101 MB |
+
+Each takes 15 to 30 ms to start.
+
 Process CPU varies by about 1.5% of a core between identical runs, so only the moving background stands out: 5.7%, against 0.6 to 1.6% for everything else.
 
 Restyling after a song change takes a few milliseconds: 2.1 for Hazy, 2.6 for Dribbblish Dynamic and 12.7 for Default Dynamic, the heaviest of the three.
@@ -42,8 +66,8 @@ Restyling after a song change takes a few milliseconds: 2.1 for Hazy, 2.6 for Dr
 ## Safety
 
 - Scripts never receive the Spotify sign-in token. The app answers known Spotify requests from its own data.
-- Scripts have no file or network access. They may read the covers of what plays.
-- Pictures are only loaded from Spotify's servers or from addresses written in the theme, since one a script makes up could tell its server what is playing.
+- Themes' scripts have no file or network access, and extensions no file access. Both may read the covers of what plays.
+- A theme's pictures are only loaded from Spotify's servers or from addresses written in the theme, since one a script makes up could tell its server what is playing. An extension's may also come from the servers its code names.
 - The themed app is never replaced by spotifast's updater, as long as it keeps its own name.
 
 ## Backgrounds
@@ -78,12 +102,16 @@ Themes are written for Spotify's page, so a rule can do more here than its autho
 - `woff2` fonts. `ttf` and `otf` ones are used, as are fonts installed on the computer.
 - Rearranging the panels: spotifast's layout stays, and its search field keeps its shape.
 - Frosted glass: panels are plain translucent ones, which looks the same over a blurred picture.
-- Linux and macOS, which are untested.
+- macOS, which is untested.
 
 ## Tests
 
 `cargo test` in `engine/` covers the engine. The tests with real themes need `THEMES` set to a folder holding clones of JulienMaille's `spicetify-dynamic-theme` and `dribbblish-dynamic-theme`, named `JulienMaille_<repository>`, and `cargo test -- --include-ignored`.
 
+`cargo run --release --example installAddons <folder>` downloads every extension in the live catalogue, and `--example extensions <file>` runs one against made-up answers, opening its menus and pressing its buttons.
+
 `cargo run --release --example installAll <folder>` downloads every theme in the live catalogue, and `--example styles -- --log <theme folders>` runs the engine on them and shows what each script could not do.
 
-`tools/tests.sh` runs spotifast's own tests with the patch in place. The other tools keep their profiles and screenshots in `work/`, or in the folder `WORK` names.
+A demo build plays scripted steps, such as `SPICE_DEMO_STEPS="3 menu Trashbin;5 click 640,400;6 key F"`, each with the second it happens at.
+
+`tools/tests.sh` runs spotifast's own tests with the patch in place. Apart from `publish.sh`, the tools are for Windows, the `.sh` ones in Git Bash. The other tools keep their profiles and screenshots in `work/`, or in the folder `WORK` names.

@@ -19,9 +19,9 @@ fn home() -> Result<PathBuf, String> {
     if let Some(folder) = std::env::var_os("SPOTIFAST_CONFIG") {
         return Ok(PathBuf::from(folder).join("spicetify"));
     }
-    // beside a portable spotifast, its own data folder is the one in use
+    // beside a portable spotifast, its own data folder is the one in use. only Windows has portable ones
     let beside = std::env::current_exe().ok().and_then(|path| path.parent().map(Path::to_path_buf));
-    if let Some(folder) = beside.filter(|folder| folder.join("spotifast-portable.txt").exists()) {
+    if let Some(folder) = beside.filter(|folder| cfg!(windows) && folder.join("spotifast-portable.txt").exists()) {
         return Ok(folder.join("spotifast-data").join("config").join("spicetify"));
     }
     let config = if cfg!(windows) {

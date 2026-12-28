@@ -1,0 +1,71 @@
+/* what extensions draw starts from this: a browser's own rules, and the few of Spotify's their panels build on */
+html { color: var(--spice-text); font-size: 16px; line-height: 1.3; --encore-body-font-stack: sans-serif; }
+address, article, aside, blockquote, center, details, dialog, dd, div, dl, dt, fieldset, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6,
+header, hr, legend, li, main, nav, ol, optgroup, p, pre, section, summary, ul, generic-modal { display: block; }
+[hidden], area, datalist, head, link, meta, noscript, option, param, script, style, template, title { display: none; }
+a { color: inherit; }
+a[href], button, select, summary, [role="button"] { cursor: pointer; }
+b, strong { font-weight: 700; }
+i, em, cite, var { font-style: italic; }
+u, ins { text-decoration: underline; }
+small { font-size: 13px; }
+code, kbd, pre, samp { font-family: monospace; }
+pre { white-space: pre; margin: 1em 0; }
+h1, h2, h3, h4, h5, h6 { font-weight: 700; }
+h1 { font-size: 2em; margin: .67em 0; }
+h2 { font-size: 1.5em; margin: .83em 0; }
+h3 { font-size: 1.17em; margin: 1em 0; }
+h4 { margin: 1.33em 0; }
+h5 { font-size: .83em; margin: 1.67em 0; }
+h6 { font-size: .67em; margin: 2.33em 0; }
+p, dl { margin: 1em 0; }
+ul, ol, menu { margin: 0; padding: 0; list-style: none; }
+hr { height: 1px; background-color: var(--spice-button-disabled); border: 0; margin: 8px 0; }
+center { text-align: center; }
+table { display: table; }
+thead, tbody, tfoot { display: table-row-group; }
+tr { display: table-row; }
+td, th { padding: 1px; }
+th { font-weight: 700; text-align: center; }
+img, svg, canvas, video { display: inline-block; }
+button, input, select, textarea { display: inline-block; font-size: 14px; color: var(--spice-text); }
+button { text-align: center; background-color: rgba(var(--spice-rgb-selected-row), .1); border: 0; border-radius: 4px; padding: 4px 8px; }
+input, textarea, select { background-color: rgba(var(--spice-rgb-selected-row), .1); border: 0; border-radius: 4px; padding: 6px 8px; }
+input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"] { background-color: transparent; padding: 0; }
+button[disabled], input[disabled], select[disabled] { opacity: .5; }
+
+.GenericModal__overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background-color: rgba(0, 0, 0, .7); z-index: 9000; }
+.GenericModal { background-color: transparent; max-height: 100%; display: flex; }
+.main-trackCreditsModal-container, .main-embedWidgetGenerator-container {
+    background-color: var(--spice-main-elevated); border-radius: 8px; box-shadow: 0 4px 24px rgba(0, 0, 0, .5); color: var(--spice-text);
+    display: flex; flex-direction: column; overflow: hidden; width: 524px; max-width: 90vw; max-height: 80vh;
+}
+.main-embedWidgetGenerator-container { width: 664px; }
+.main-trackCreditsModal-header { display: flex; align-items: center; justify-content: space-between; padding: 24px 32px 16px; flex-shrink: 0; }
+.main-trackCreditsModal-header h1 { font-size: 24px; margin: 0; }
+.main-trackCreditsModal-closeBtn { background-color: transparent; padding: 8px; }
+.main-trackCreditsModal-mainSection { overflow: hidden auto; padding: 0 32px 24px; }
+.main-trackCreditsModal-originalCredits { padding: 0 0 8px; }
+
+.main-contextMenu-menu { background-color: var(--spice-main-elevated); border-radius: 4px; box-shadow: 0 16px 24px rgba(0, 0, 0, .3), 0 6px 8px rgba(0, 0, 0, .2); padding: 4px; max-width: 350px; }
+.main-contextMenu-menuItemButton {
+    display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 40px; padding: 12px;
+    background-color: transparent; border-radius: 2px; font-size: 14px; color: var(--spice-text); text-align: left;
+}
+.main-contextMenu-menuItemButton:hover { background-color: rgba(var(--spice-rgb-selected-row), .1); }
+.main-contextMenu-menuItemButton[aria-checked="true"], .main-contextMenu-dividerAfter { font-weight: 700; }
+
+.main-type-alto, .main-type-canon { font-size: 24px; font-weight: 700; }
+.main-type-ballad, .main-type-balladBold { font-size: 16px; }
+.main-type-balladBold, .main-type-mestoBold { font-weight: 700; }
+.main-type-mesto, .main-type-mestoBold { font-size: 14px; }
+.main-type-mesto { color: var(--spice-subtext); }
+.main-type-finale { font-size: 11px; }
+.main-playButton-PlayButton {
+    display: flex; align-items: center; justify-content: center; width: var(--size, 48px); height: var(--size, 48px); flex-shrink: 0;
+    border-radius: 50%; padding: 0; background-color: var(--spice-button); color: var(--spice-main);
+}
+.main-playButton-PlayButton:hover { background-color: var(--spice-button-active); }
+.main-buttons-button { border-radius: 500px; padding: 8px 32px; font-weight: 700; text-align: center; }
+.main-button-primary { background-color: var(--spice-button); color: var(--spice-main); }
+.main-button-secondary { background-color: transparent; border: 1px solid var(--spice-misc); }

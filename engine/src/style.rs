@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use crate::css::{Declaration, Screen, Sheet};
 use crate::dom::{Dom, NodeId};
+use crate::flow::Flow;
 use crate::selector::{Selector, State};
 use crate::value::{Color, Length, Units, color, function, length, number, split};
 
@@ -95,6 +96,8 @@ pub struct Style {
     pub barTrack: Option<Color>,
     pub barFill: Option<Color>,
     pub barLive: Option<Color>,
+    // how it is laid out, read only for what a script draws itself
+    pub flow: Option<Box<Flow>>,
 }
 
 impl Style {
@@ -277,6 +280,14 @@ impl Styles {
     }
 }
 
+// a node a script added, with everything it takes to draw it
+#[derive(Clone, Debug, Default)]
+pub struct Look {
+    pub normal: Style,
+    pub before: Option<Style>,
+    pub after: Option<Style>,
+}
+
 type Slot = (NodeId, State, Option<&'static str>);
 
 // keeps what matched, so a colour change only works the values out again
@@ -299,6 +310,8 @@ struct Values<'a> {
     // parts share most of the nodes above them, and most of their variables
     done: RefCell<HashMap<NodeId, Style>>,
     known: RefCell<HashMap<(NodeId, String), Option<String>>>,
+    // layout is worked out too
+    full: bool,
 }
 
 impl Styler {
@@ -349,7 +362,7 @@ impl Styler {
         let rebuilt = buttons.unwrap_or_default().into_iter().any(|id| dom.isAdded(id));
         let mut parts = BTreeMap::new();
         for state in [State::Normal, State::Hover, State::Active] {
-            let values = Values { dom, styler: self, state, screen, root, rebuilt, done: RefCell::default(), known: RefCell::default() };
+            let values = Values { dom, styler: self, state, screen, root, rebuilt, done: RefCell::default(), known: RefCell::default(), full: false };
             for (name, id) in &found {
                 let part: &mut Part = parts.entry(name.clone()).or_default();
                 match state {
@@ -375,6 +388,40 @@ impl Styler {
             }
         }
         return Styles { parts };
+    }
+
+    // whether anything looks different under the pointer
+    pub fn followsPointer(&self) -> bool {
+        return self.sheet.followsPointer();
+    }
+
+    // everything about the nodes a script added, which the app draws box by box
+    // none if there is not enough time for all of them
+    pub fn looks(&mut self, dom: &Dom, screen: Screen, root: &dyn Fn(&str) -> Option<String>, nodes: &[NodeId], limit: std::time::Instant) -> Option<HashMap<NodeId, Look>> {
+        if self.screen != Some(screen) {
+            self.forget();
+            self.screen = Some(screen);
+        }
+        for id in nodes {
+            if std::time::Instant::now() > limit {
+                return None;
+            }
+            let mut current = Some(*id);
+            while let Some(id) = current {
+                self.matchSlot(dom, (id, State::Normal, None), screen);
+                current = dom.node(id).and_then(|node| node.parent);
+            }
+            self.matchSlot(dom, (*id, State::Normal, Some("before")), screen);
+            self.matchSlot(dom, (*id, State::Normal, Some("after")), screen);
+        }
+        let values = Values { dom, styler: self, state: State::Normal, screen, root, rebuilt: false, done: RefCell::default(), known: RefCell::default(), full: true };
+        return nodes.iter().map(|id| {
+            if std::time::Instant::now() > limit {
+                return None;
+            }
+            let look = Look { normal: values.style(*id, None), before: values.pseudo(*id, "before"), after: values.pseudo(*id, "after") };
+            return Some((*id, look));
+        }).collect();
     }
 
     fn matchAround(&mut self, dom: &Dom, part: NodeId, screen: Screen) {
@@ -574,6 +621,7 @@ impl Values<'_> {
                 uppercase: above.uppercase,
                 // a part inside something hidden is hidden too
                 hidden: above.hidden,
+                flow: above.flow.as_ref().map(|flow| Box::new(Flow::under(flow))).or(self.full.then(Box::default)),
                 ..Style::default()
             };
             let hidden = std::mem::take(&mut style.hidden);
@@ -588,7 +636,14 @@ impl Values<'_> {
         });
         if pseudo.is_some() {
             let above = std::mem::take(&mut style);
-            style = Style { color: above.color, fontSize: above.fontSize, hidden: above.hidden, ..Style::default() };
+            style = Style {
+                color: above.color,
+                fontSize: above.fontSize,
+                fontWeight: above.fontWeight,
+                hidden: above.hidden,
+                flow: above.flow.as_ref().map(|flow| Box::new(Flow::under(flow))),
+                ..Style::default()
+            };
             self.apply(&mut style, id, pseudo);
         }
         return style;
@@ -611,6 +666,9 @@ impl Values<'_> {
             };
             let units = Units { font: style.fontSize.unwrap_or(16.0), width: self.screen.width, height: self.screen.height };
             setProperty(style, name, value.trim(), &units);
+            if let Some(flow) = &mut style.flow {
+                flow.set(name, value.trim(), &units, &self.screen);
+            }
         };
         for found in declared.iter().filter(|found| !found.important) {
             set(&found.name, &found.value);
@@ -622,6 +680,16 @@ impl Values<'_> {
         }
         for found in declared.iter().filter(|found| found.important) {
             set(&found.name, &found.value);
+        }
+        // nothing moves here: what an animation ends with is there from the start
+        let ends = style.flow.as_ref().and_then(|flow| flow.ends.clone());
+        for found in ends.iter().flat_map(|name| self.styler.sheet.lastFrame(name)) {
+            let value = self.replace(id, pseudo, &found.value, 0).unwrap_or_default();
+            let units = Units { font: style.fontSize.unwrap_or(16.0), width: self.screen.width, height: self.screen.height };
+            setProperty(style, &found.name, value.trim(), &units);
+            if let Some(flow) = &mut style.flow {
+                flow.set(&found.name, value.trim(), &units, &self.screen);
+            }
         }
     }
 }
@@ -642,7 +710,7 @@ fn setProperty(style: &mut Style, name: &str, value: &str, units: &Units) {
     let size = |value: &str| length(value, units);
     let px = |value: &str| match length(value, units)? {
         Length::Px(px) => Some(px),
-        Length::Part(_) => None,
+        _ => None,
     };
     // currentcolor is worth its own line: many borders and icons use it
     let ink = |style: &Style, value: &str| if value.eq_ignore_ascii_case("currentcolor") { style.color } else { color(value) };
@@ -767,7 +835,7 @@ fn setProperty(style: &mut Style, name: &str, value: &str, units: &Units) {
         "font-size" => {
             style.fontSize = match size(value) {
                 Some(Length::Px(px)) => Some(px.clamp(1.0, 200.0)),
-                Some(Length::Part(part)) => Some((part * units.font).clamp(1.0, 200.0)),
+                Some(size) => Some(size.of(units.font).clamp(1.0, 200.0)),
                 None => style.fontSize,
             }
         }
@@ -809,7 +877,7 @@ fn setProperty(style: &mut Style, name: &str, value: &str, units: &Units) {
 }
 
 // the characters css writes as `\21C4`, without the marks that ask for plain or coloured ones
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     let mut plain = String::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -842,7 +910,7 @@ fn borderWidth(units: &Units) -> impl Fn(&str) -> Option<f32> + '_ {
         "thick" => Some(5.0),
         _ => match length(value, units)? {
             Length::Px(px) => Some(px.max(0.0)),
-            Length::Part(_) => None,
+            _ => None,
         },
     };
 }
@@ -947,7 +1015,7 @@ fn shadow(value: &str, units: &Units) -> Option<Shadow> {
     let words = split(value, ' ');
     let sizes: Vec<f32> = words.iter().filter_map(|word| match length(word, units)? {
         Length::Px(px) => Some(px),
-        Length::Part(_) => None,
+        _ => None,
     }).collect();
     let [x, y, ..] = sizes[..] else {
         return None;
@@ -960,6 +1028,11 @@ fn shadow(value: &str, units: &Units) -> Option<Shadow> {
         color: words.iter().find_map(|word| color(word)).unwrap_or([0, 0, 0, 255]),
         inset: words.contains(&"inset"),
     });
+}
+
+// a filter written by itself, as a canvas has it
+pub(crate) fn filterOf(value: &str) -> Option<Filter> {
+    return filter(value, false, &Units { font: 16.0, width: 1280.0, height: 800.0 }).filter(|filter| *filter != Filter::default());
 }
 
 fn filter(value: &str, clears: bool, units: &Units) -> Option<Filter> {

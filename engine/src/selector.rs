@@ -159,10 +159,16 @@ impl<'a> Position<'a> {
     }
 
     fn sibling(&self, step: isize) -> Option<Self> {
-        let parent = self.node().parent?;
-        let siblings: Vec<NodeId> = self.dom.elementChildren(parent).collect();
-        let index = siblings.iter().position(|id| *id == self.id)?.checked_add_signed(step)?;
-        return siblings.get(index).map(|id| Self { id: *id, ..*self });
+        let siblings = &self.dom.node(self.node().parent?)?.children;
+        let mut index = siblings.iter().position(|id| *id == self.id)?;
+        // over the words between, to the next element
+        loop {
+            index = index.checked_add_signed(step)?;
+            let id = *siblings.get(index)?;
+            if self.dom.node(id).is_some_and(Node::isElement) {
+                return Some(Self { id, ..*self });
+            }
+        }
     }
 }
 
@@ -215,6 +221,19 @@ impl Element for Position<'_> {
     }
 
     fn match_non_ts_pseudo_class(&self, name: &StateName, _context: &mut MatchingContext<Names>) -> bool {
+        let around = |node: Option<NodeId>| node.is_some_and(|node| self.dom.contains(self.id, node));
+        let has = |attribute: &str| self.node().attribute(attribute).is_some();
+        match name.0.as_str() {
+            "hover" if around(self.dom.hovered) => return true,
+            "active" if around(self.dom.pressed) => return true,
+            "focus" | "focus-visible" => return self.dom.focused == Some(self.id),
+            "focus-within" => return around(self.dom.focused),
+            "disabled" => return has("disabled"),
+            "enabled" => return !has("disabled"),
+            "checked" => return has("checked") || has("selected"),
+            "link" | "any-link" => return self.is_link(),
+            _ => {}
+        }
         let Some((node, state)) = self.pointed else {
             return false;
         };
@@ -294,6 +313,9 @@ pub struct Selector(SelectorList<Names>);
 
 impl Selector {
     pub fn parse(text: &str) -> Option<Self> {
+        if crate::value::isTooDeep(text) {
+            return None;
+        }
         let mut input = CssParser::new(text);
         let list = SelectorList::parse(&Reader, &mut input, ParseRelative::No).ok()?;
         return input.is_exhausted().then_some(Self(list));
@@ -322,10 +344,18 @@ impl Selector {
 
     // everything below `root` that matches, in page order
     pub fn query(&self, dom: &Dom, root: NodeId, all: bool) -> Vec<NodeId> {
+        return self.queryUntil(dom, root, all, None);
+    }
+
+    // the same, ending early once its time is over
+    pub fn queryUntil(&self, dom: &Dom, root: NodeId, all: bool, limit: Option<std::time::Instant>) -> Vec<NodeId> {
         let mut found = Vec::new();
         let mut caches = SelectorCaches::default();
         let mut pending: Vec<NodeId> = dom.elementChildren(root).rev().collect();
         while let Some(id) = pending.pop() {
+            if limit.is_some_and(|limit| std::time::Instant::now() > limit) {
+                break;
+            }
             if self.matchesWith(dom, id, Some(root), &mut caches) {
                 found.push(id);
                 if !all {
@@ -426,5 +456,6 @@ mod tests {
         for selector in ["", ">", ".", "a,", "a )"] {
             assert!(Selector::parse(selector).is_none(), "{selector}");
         }
+        assert!(Selector::parse(&(":is(".repeat(5000) + "a" + &")".repeat(5000))).is_none());
     }
 }

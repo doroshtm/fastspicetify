@@ -28,7 +28,18 @@ pub struct Dom {
     nodes: Vec<Node>,
     // how many nodes the page had before any script
     own: usize,
+    // places of nodes nobody can reach any more, for new ones
+    unused: Vec<NodeId>,
+    // whether `style="…"` counts as the node's own styles: what extensions write needs it, themes are read as before
+    pub readsStyles: bool,
+    // where the pointer and the keyboard are, for :hover, :active and :focus
+    pub hovered: Option<NodeId>,
+    pub pressed: Option<NodeId>,
+    pub focused: Option<NodeId>,
 }
+
+// no page nests this deep, and what walks down one calls itself for each step
+const MAX_DEPTH: usize = 160;
 
 const VOID_TAGS: [&str; 10] = ["area", "br", "col", "hr", "img", "input", "link", "meta", "source", "wbr"];
 
@@ -58,8 +69,73 @@ impl Dom {
     }
 
     fn push(&mut self, node: Node) -> NodeId {
+        if let Some(id) = self.unused.pop() {
+            self.nodes[id as usize - 1] = node;
+            return id;
+        }
         self.nodes.push(node);
         return self.nodes.len() as NodeId;
+    }
+
+    // how many nodes there are, reachable or not
+    pub fn count(&self) -> usize {
+        return self.nodes.len() - self.unused.len();
+    }
+
+    // what the nodes scripts made hold, in bytes
+    pub fn weight(&self) -> usize {
+        let pairs = |pairs: &[(String, String)]| pairs.iter().map(|(name, value)| name.len() + value.len() + 48).sum::<usize>();
+        return self.nodes.iter().skip(self.own).map(|node| 200 + node.text.len() + pairs(&node.attributes) + pairs(&node.style) + node.children.len() * 4).sum();
+    }
+
+    // forgets every node that is neither in the page nor in the same tree as one of `held`; answers which
+    pub fn sweep(&mut self, held: &[NodeId]) -> Vec<NodeId> {
+        let mut reached = vec![false; self.nodes.len()];
+        let mut pending = vec![self.root()];
+        pending.extend(held.iter().map(|id| {
+            let mut top = *id;
+            while let Some(parent) = self.node(top).and_then(|node| node.parent) {
+                top = parent;
+            }
+            return top;
+        }));
+        while let Some(id) = pending.pop() {
+            if let Some(seen) = (id as usize).checked_sub(1).and_then(|index| reached.get_mut(index)).filter(|seen| !**seen) {
+                *seen = true;
+                pending.extend(&self.nodes[id as usize - 1].children);
+            }
+        }
+        for id in &self.unused {
+            reached[*id as usize - 1] = true;
+        }
+        let gone: Vec<NodeId> = (self.own..self.nodes.len()).filter(|index| !reached[*index]).map(|index| index as NodeId + 1).collect();
+        for id in &gone {
+            self.nodes[*id as usize - 1] = Node::default();
+        }
+        self.unused.extend(&gone);
+        return gone;
+    }
+
+    // how many levels a node is below the top of its tree
+    fn depth(&self, id: NodeId) -> usize {
+        let mut depth = 0;
+        let mut current = self.node(id).and_then(|node| node.parent);
+        while let Some(id) = current {
+            depth += 1;
+            current = self.node(id).and_then(|node| node.parent);
+        }
+        return depth;
+    }
+
+    // how many levels there are below a node
+    fn height(&self, id: NodeId) -> usize {
+        let mut height = 0;
+        let mut pending = vec![(id, 0)];
+        while let Some((id, level)) = pending.pop() {
+            height = height.max(level);
+            pending.extend(self.node(id).map(|node| node.children.as_slice()).unwrap_or_default().iter().map(|child| (*child, level + 1)));
+        }
+        return height;
     }
 
     pub fn create(&mut self, tag: &str) -> NodeId {
@@ -86,6 +162,15 @@ impl Dom {
         if self.node(child).is_none() || self.node(parent).is_none() || self.contains(child, parent) {
             return;
         }
+        if self.depth(parent) + self.height(child) >= MAX_DEPTH {
+            return;
+        }
+        // before itself is where it already is
+        let mut before = before;
+        if before == child {
+            let siblings = self.node(parent).map(|node| node.children.as_slice()).unwrap_or_default();
+            before = siblings.iter().skip_while(|id| **id != child).nth(1).copied().unwrap_or(0);
+        }
         self.remove(child);
         if let Some(node) = self.nodeMut(parent) {
             let index = node.children.iter().position(|id| *id == before).unwrap_or(node.children.len());
@@ -111,10 +196,15 @@ impl Dom {
     }
 
     pub fn setAttribute(&mut self, id: NodeId, name: &str, value: &str) {
+        let readsStyles = self.readsStyles;
         let Some(node) = self.nodeMut(id) else {
             return;
         };
         let name = name.to_ascii_lowercase();
+        if name == "style" && readsStyles {
+            node.style = styles(value);
+            return;
+        }
         if name == "class" {
             node.classes = value.split_ascii_whitespace().map(str::to_string).collect();
         }
@@ -125,7 +215,11 @@ impl Dom {
     }
 
     pub fn removeAttribute(&mut self, id: NodeId, name: &str) {
+        let readsStyles = self.readsStyles;
         if let Some(node) = self.nodeMut(id) {
+            if readsStyles && name.eq_ignore_ascii_case("style") {
+                node.style.clear();
+            }
             node.attributes.retain(|(key, _)| !key.eq_ignore_ascii_case(name));
             if name.eq_ignore_ascii_case("class") {
                 node.classes.clear();
@@ -135,6 +229,12 @@ impl Dom {
 
     pub fn style(&self, id: NodeId, name: &str) -> Option<&str> {
         return self.node(id)?.style.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str());
+    }
+
+    // a node's own styles, as a page writes them
+    pub fn styleText(&self, id: NodeId) -> String {
+        let style = self.node(id).map(|node| node.style.as_slice()).unwrap_or_default();
+        return style.iter().map(|(name, value)| format!("{name}: {value};")).collect::<Vec<_>>().join(" ");
     }
 
     // answers whether the style really changed, so writing the same value again costs nothing
@@ -212,6 +312,9 @@ impl Dom {
         for (name, value) in &node.attributes {
             html.push_str(&format!(" {name}=\"{}\"", escape(value)));
         }
+        if self.readsStyles && !node.style.is_empty() {
+            html.push_str(&format!(" style=\"{}\"", escape(&self.styleText(id))));
+        }
         html.push('>');
         if !VOID_TAGS.contains(&node.tag.as_str()) {
             html.push_str(&self.html(id));
@@ -242,6 +345,7 @@ impl Dom {
 
     pub fn setHtml(&mut self, id: NodeId, html: &str) {
         self.clear(id);
+        let base = self.depth(id);
         let mut open = vec![id];
         let mut rest = html;
         while !rest.is_empty() {
@@ -258,7 +362,8 @@ impl Dom {
             } else if rest.starts_with('<') && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
                 let (child, closed, after) = self.readTag(&rest[1..]);
                 self.insert(parent, child, 0);
-                if !closed {
+                // what would go too deep stands beside instead of inside
+                if !closed && base + open.len() < MAX_DEPTH {
                     open.push(child);
                 }
                 rest = after;
@@ -322,9 +427,106 @@ fn unescape(text: &str) -> String {
     return text.replace("&#39;", "'").replace("&bull;", "•").replace("&amp;", "&");
 }
 
+// names a drawing spells with capitals, which a page forgets
+const SVG_NAMES: [&str; 38] = [
+    "attributeName", "baseFrequency", "clipPath", "clipPathUnits", "diffuseConstant", "edgeMode", "feBlend", "feColorMatrix", "feComposite", "feFlood", "feGaussianBlur", "feMerge", "feMergeNode",
+    "feOffset", "feTurbulence", "filterUnits", "gradientTransform", "gradientUnits", "kernelMatrix", "lengthAdjust", "linearGradient", "markerHeight", "markerUnits", "markerWidth", "maskContentUnits",
+    "maskUnits", "numOctaves", "pathLength", "patternContentUnits", "patternTransform", "patternUnits", "preserveAspectRatio", "primitiveUnits", "radialGradient", "refX", "refY", "stdDeviation", "viewBox",
+];
+const MAX_SVG: usize = 256 << 10;
+
+// a script's drawing with nothing in it that could make a renderer open a file or an address: written anew from
+// what was understood of it. empty if it is no drawing
+pub fn plainSvg(source: &str) -> String {
+    let mut dom = Dom::default();
+    let holder = dom.create("div");
+    if source.len() > MAX_SVG {
+        return String::new();
+    }
+    dom.setHtml(holder, source);
+    let first = dom.elementChildren(holder).find(|id| dom.node(*id).is_some_and(|node| node.tag == "svg"));
+    let mut svg = String::new();
+    if let Some(first) = first {
+        dom.writeSvg(first, &mut svg);
+    }
+    return svg;
+}
+
+impl Dom {
+    fn writeSvg(&self, id: NodeId, svg: &mut String) {
+        let Some(node) = self.node(id) else {
+            return;
+        };
+        if !node.isElement() {
+            svg.push_str(&escape(&node.text));
+            return;
+        }
+        let known = |name: &str| name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'));
+        if matches!(node.tag.as_str(), "image" | "img" | "feimage" | "foreignobject" | "script" | "iframe" | "object" | "embed" | "a" | "style") || !known(&node.tag) {
+            return;
+        }
+        let spelled = |name: &str| SVG_NAMES.iter().find(|known| known.eq_ignore_ascii_case(name)).map_or(name.to_string(), |known| known.to_string());
+        let tag = spelled(&node.tag);
+        svg.push_str(&format!("<{tag}"));
+        if tag == "svg" {
+            svg.push_str(" xmlns=\"http://www.w3.org/2000/svg\"");
+        }
+        for (name, value) in &node.attributes {
+            let link = name.ends_with("href");
+            let outside = (link && !value.trim_start().starts_with('#')) || (value.contains("url(") && !value.replace(['"', '\'', ' '], "").split("url(").skip(1).all(|target| target.starts_with('#')));
+            if outside || !known(name) || name.starts_with("xmlns") || name.starts_with("on") {
+                continue;
+            }
+            // the only name of another kind a drawing needs
+            let name = if link { "href".to_string() } else { spelled(name) };
+            svg.push_str(&format!(" {name}=\"{}\"", escape(value)));
+        }
+        if !node.style.is_empty() && !self.styleText(id).contains("url(") {
+            svg.push_str(&format!(" style=\"{}\"", escape(&self.styleText(id))));
+        }
+        svg.push('>');
+        for child in &node.children {
+            self.writeSvg(*child, svg);
+        }
+        svg.push_str(&format!("</{tag}>"));
+    }
+}
+
+// `color: red; width: 5px`: a semicolon inside brackets or quotes, as in a data address, ends nothing
+fn styles(text: &str) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    for part in crate::value::split(text, ';') {
+        let Some((name, value)) = part.split_once(':') else {
+            continue;
+        };
+        let name = name.trim();
+        let name = if name.starts_with("--") { name.to_string() } else { name.to_ascii_lowercase() };
+        let value = value.trim().trim_end_matches("!important").trim();
+        if !name.is_empty() && !value.is_empty() {
+            found.retain(|(known, _)| *known != name);
+            found.push((name, value.to_string()));
+        }
+    }
+    return found;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drawingsCannotOpenAnything() {
+        let svg = plainSvg(r##"<svg viewBox="0 0 24 24" onload="x()"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="0"/></linearGradient></defs>
+            <image href="\\\\server\\share\\x.png"/><image xlink:href="C:/x.svg"/><use href="file.svg#a"/><use xlink:href="#g"/><path fill="url(#g)" d="M0 0"/><path fill="url('file:///x')"/><style>@import url(x)</style></svg>"##);
+        for gone in ["server", "C:/", "file", "import", "onload", "<image"] {
+            assert!(!svg.contains(gone), "{gone}: {svg}");
+        }
+        for kept in ["viewBox=", "<linearGradient", "gradientUnits=", "href=\"#g\"", "fill=\"url(#g)\"", "xmlns="] {
+            assert!(svg.contains(kept), "{kept}: {svg}");
+        }
+        assert_eq!(plainSvg("<!DOCTYPE svg [<!ENTITY a SYSTEM 'file:///x'>]><p>x</p>"), "");
+        assert!(!plainSvg("<svg><image href=\"&#92;&#92;server\"/><text>&a;</text></svg>").contains("server"));
+    }
 
     #[test]
     fn readsHtmlTheWayThemesWriteIt() {

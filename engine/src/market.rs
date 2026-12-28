@@ -7,13 +7,13 @@ use serde_json::{Value, json};
 
 use crate::theme::{Theme, parseSchemes};
 
-const SEARCH: &str = "https://api.github.com/search/repositories?q=topic:spicetify-themes&sort=stars&order=desc&per_page=100&page=";
+const SEARCH: &str = "https://api.github.com/search/repositories?sort=stars&order=desc&per_page=100&q=topic:";
 const BLACKLIST: &str = "https://raw.githubusercontent.com/spicetify/marketplace/main/resources/blacklist.json";
 const PAGES: usize = 5;
 const WORKERS: usize = 8;
 const MAX_LIST: usize = 8 << 20;
 const MAX_MANIFEST: usize = 256 << 10;
-const MAX_FILE: usize = 8 << 20;
+pub(crate) const MAX_FILE: usize = 8 << 20;
 // a background picture, and how many one theme may bring
 const MAX_PICTURE: usize = 16 << 20;
 const MAX_PICTURES: usize = 12;
@@ -54,20 +54,27 @@ pub struct Choice {
 }
 
 #[derive(Debug)]
-struct Repository {
-    name: String,
-    branch: String,
-    stars: u64,
+pub(crate) struct Repository {
+    pub name: String,
+    pub branch: String,
+    pub stars: u64,
 }
 
 pub fn catalogue(fetch: Fetch) -> Result<Vec<Listing>, String> {
+    let mut found = collect("spicetify-themes", fetch, &listings)?;
+    found.sort_by(|a, b| b.stars.cmp(&a.stars).then_with(|| a.name.cmp(&b.name)));
+    return Ok(found);
+}
+
+// reads the manifest of every repository with a topic, the way the Marketplace lists them
+pub(crate) fn collect<T: Send>(topic: &str, fetch: Fetch, read: &(dyn Fn(&Repository, &Value) -> Vec<T> + Sync)) -> Result<Vec<T>, String> {
     // repositories Spicetify keeps out of its own Marketplace stay out of this one
     let blocked = parse(&fetch(BLACKLIST, MAX_LIST)?)?;
     let blocked: Vec<String> = strings(&blocked["repos"]).collect();
     let mut repositories = Vec::new();
     for page in 1..=PAGES {
-        let found = parse(&fetch(&format!("{SEARCH}{page}"), MAX_LIST)?)?;
-        let items = found["items"].as_array().ok_or("GitHub sent no list of themes")?;
+        let found = parse(&fetch(&format!("{SEARCH}{topic}&page={page}"), MAX_LIST)?)?;
+        let items = found["items"].as_array().ok_or("GitHub sent no list")?;
         repositories.extend(items.iter().filter_map(|item| repository(item, &blocked)));
         if items.is_empty() || (page * 100) as u64 >= found["total_count"].as_u64().unwrap_or(0) {
             break;
@@ -84,22 +91,20 @@ pub fn catalogue(fetch: Fetch) -> Result<Vec<Listing>, String> {
                     let address = raw(&repository.name, &repository.branch, "manifest.json");
                     // many repositories carry the topic without being a theme
                     if let Ok(manifest) = fetch(&address, MAX_MANIFEST).and_then(|bytes| parse(&bytes)) {
-                        found.lock().unwrap().extend(listings(repository, &manifest));
+                        found.lock().unwrap().extend(read(repository, &manifest));
                     }
                 }
             });
         }
     });
-    let mut found = found.into_inner().unwrap();
-    found.sort_by(|a, b| b.stars.cmp(&a.stars).then_with(|| a.name.cmp(&b.name)));
-    return Ok(found);
+    return Ok(found.into_inner().unwrap());
 }
 
-fn parse(bytes: &[u8]) -> Result<Value, String> {
+pub(crate) fn parse(bytes: &[u8]) -> Result<Value, String> {
     return serde_json::from_slice(bytes).map_err(|error| error.to_string());
 }
 
-fn strings(value: &Value) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn strings(value: &Value) -> impl Iterator<Item = String> + '_ {
     return value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string);
 }
 
@@ -126,7 +131,7 @@ fn isBlocked(name: &str, blocked: &[String]) -> bool {
     );
 }
 
-fn raw(repository: &str, branch: &str, path: &str) -> String {
+pub(crate) fn raw(repository: &str, branch: &str, path: &str) -> String {
     let path = path.trim_start_matches("./").trim_start_matches('/').replace(' ', "%20");
     return format!("https://raw.githubusercontent.com/{repository}/{branch}/{path}");
 }
@@ -161,7 +166,7 @@ fn listing(repository: &Repository, entry: &Value) -> Option<Listing> {
 }
 
 // a manifest names its theme freely, a folder cannot: no separators, no reserved names
-fn folderName(name: &str) -> String {
+pub(crate) fn folderName(name: &str) -> String {
     let kept: String = name.chars().filter(|c| c.is_alphanumeric() || " -_()&+.".contains(*c)).take(60).collect();
     let kept = kept.trim_matches(|c: char| c == '.' || c.is_whitespace()).to_string();
     let base = kept.split('.').next().unwrap_or_default().trim().to_ascii_uppercase();

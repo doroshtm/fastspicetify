@@ -6,6 +6,8 @@ pub enum Length {
     Px(f32),
     // of the box it is about, 1.0 being all of it
     Part(f32),
+    // a part and some pixels more or less, as in calc(100% - 20px)
+    Both(f32, f32),
 }
 
 impl Length {
@@ -13,6 +15,7 @@ impl Length {
         return match self {
             Self::Px(px) => px,
             Self::Part(part) => part * whole,
+            Self::Both(part, px) => part * whole + px,
         };
     }
 }
@@ -58,6 +61,38 @@ pub fn split(text: &str, separator: char) -> Vec<&str> {
     return parts;
 }
 
+// brackets inside brackets are read by functions calling themselves: nothing real goes this deep
+const MAX_NESTING: usize = 24;
+
+pub fn isTooDeep(text: &str) -> bool {
+    let mut depth = 0usize;
+    for c in text.bytes() {
+        match c {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth > MAX_NESTING {
+            return true;
+        }
+    }
+    return false;
+}
+
+// where a `*` or `/` stands outside brackets
+fn operatorAt(text: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    return text.char_indices().find_map(|(i, c)| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            '*' | '/' if depth <= 0 => return Some(i),
+            _ => {}
+        }
+        return None;
+    });
+}
+
 // `name(inside)`, the name in lowercase
 pub fn function(text: &str) -> Option<(String, &str)> {
     let open = text.find('(')?;
@@ -74,6 +109,9 @@ pub fn number(text: &str) -> Option<f32> {
 
 pub fn color(text: &str) -> Option<Color> {
     let text = text.trim();
+    if isTooDeep(text) {
+        return None;
+    }
     if let Some(hex) = text.strip_prefix('#') {
         return hexColor(hex);
     }
@@ -216,6 +254,9 @@ fn namedColor(name: &str) -> Option<Color> {
 
 pub fn length(text: &str, units: &Units) -> Option<Length> {
     let text = text.trim();
+    if isTooDeep(text) {
+        return None;
+    }
     if let Some((name, inside)) = function(text) {
         let each = || split(inside, ',').into_iter().map(|part| length(part, units));
         return match name.as_str() {
@@ -273,10 +314,7 @@ pub fn calculate(text: &str, units: &Units) -> Option<Length> {
     for word in split(text, ' ') {
         // `*` and `/` need no spaces around them
         let mut rest = word;
-        while let Some(at) = split(rest, '*').first().map(|first| first.len()).into_iter().chain(split(rest, '/').first().map(|first| first.len())).min() {
-            if at >= rest.len() {
-                break;
-            }
+        while let Some(at) = operatorAt(rest) {
             if at > 0 {
                 words.push(&rest[..at]);
             }
@@ -294,6 +332,7 @@ pub fn calculate(text: &str, units: &Units) -> Option<Length> {
         return match length(word, units)? {
             Length::Px(px) => Some(Term { px, part: 0.0, plain: false }),
             Length::Part(part) => Some(Term { px: 0.0, part, plain: false }),
+            Length::Both(part, px) => Some(Term { px, part, plain: false }),
         };
     };
     let mut sum = Term { px: 0.0, part: 0.0, plain: true };
@@ -324,8 +363,11 @@ pub fn calculate(text: &str, units: &Units) -> Option<Length> {
             return None;
         }
     }
-    // the larger half is kept where both appear, e.g. calc(100% - 20px)
-    return Some(if sum.part != 0.0 { Length::Part(sum.part) } else { Length::Px(sum.px) });
+    return Some(match (sum.part != 0.0, sum.px != 0.0) {
+        (true, true) => Length::Both(sum.part, sum.px),
+        (true, false) => Length::Part(sum.part),
+        _ => Length::Px(sum.px),
+    });
 }
 
 #[cfg(test)]
@@ -363,6 +405,8 @@ mod tests {
             ("1.5rem", Length::Px(24.0)),
             ("2em", Length::Px(20.0)),
             ("50%", Length::Part(0.5)),
+            ("calc(100% - 20px)", Length::Both(1.0, -20.0)),
+            ("calc(100% / 4)", Length::Part(0.25)),
             ("10vh", Length::Px(50.0)),
             ("calc(2px + 3 * 4px)", Length::Px(14.0)),
             ("calc((10px + 2px)/2)", Length::Px(6.0)),
@@ -376,6 +420,16 @@ mod tests {
             let read = length(text, &UNITS);
             assert!(read.is_none() || text == "calc()", "{text}: {read:?}");
         }
+    }
+
+    #[test]
+    fn strangeOrEndlessValuesAreRefused() {
+        for text in ["calc(\\\u{2003}*2)".to_string(), "calc(é*2)".into(), "calc(*)".into(), "(".repeat(5000) + "1px" + &")".repeat(5000), "calc(".repeat(5000)] {
+            assert_eq!(length(&text, &UNITS), None);
+        }
+        assert_eq!(color(&("color-mix(in srgb, ".repeat(4000) + "red")), None);
+        assert_eq!(length("calc((10px+2px)*2)", &UNITS), None, "a plus needs its spaces");
+        assert_eq!(length("calc((10px + 2px)*2)", &UNITS), Some(Length::Px(24.0)));
     }
 
     #[test]
