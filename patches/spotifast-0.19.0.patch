@@ -9466,14 +9466,14 @@ index fd5f939..a7efe65 100644
      fn text_menu_preserves_selection_and_uses_native_clipboard_events() {
          for multiline in [false, true] {
 diff --git a/src/updates.rs b/src/updates.rs
-index 1a1f60a..0f99998 100644
+index 1a1f60a..8311342 100644
 --- a/src/updates.rs
 +++ b/src/updates.rs
 @@ -51,6 +51,9 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
      // checksums.txt lists them (#737): an AppImage replaces itself with the
      // next one.
      appimage: true,
-+    // The build with Spicetify themes is `spotifast-themed`: beside a
++    // The build with Spicetify themes is `fastspicetify`: beside a
 +    // portable copy it shares the folder, but no release replaces it.
 +    portable_executable: Some("spotifast"),
      ..UpdateConfig::new(

@@ -1,4 +1,4 @@
-# makes dist\spotifast-themed.exe (with Spicetify themes) and dist\fastspicetify.exe from a clean spotifast
+# makes dist\fastspicetify.exe (with Spicetify themes) and dist\fastspicetify_cli.exe from a clean spotifast
 param([switch]$Demo)
 $ErrorActionPreference = 'Stop'
 $version = '0.19.0'
@@ -45,6 +45,6 @@ try {
 }
 New-Item -ItemType Directory -Force "$root\dist" | Out-Null
 # spotifast's updater only replaces a file named spotifast.exe
-Copy-Item "$root\spotifast\target\release\spotifast.exe" "$root\dist\spotifast-themed.exe"
-Copy-Item "$root\engine\target\release\fastspicetify.exe" "$root\dist"
+Copy-Item "$root\spotifast\target\release\spotifast.exe" "$root\dist\fastspicetify.exe"
+Copy-Item "$root\engine\target\release\fastspicetify_cli.exe" "$root\dist"
 "done: $root\dist"

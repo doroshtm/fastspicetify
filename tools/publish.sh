@@ -16,7 +16,7 @@ name="fastspicetify-$version-linux-x64"
 folder="$root/dist/$name"
 rm -rf "$folder"
 mkdir "$folder"
-for program in spotifast-themed fastspicetify; do
+for program in fastspicetify fastspicetify_cli; do
     if grep -qaF -e "$HOME" -e "$root" "$root/dist/$program"; then
         echo "$program still names a folder of this computer" >&2
         exit 1

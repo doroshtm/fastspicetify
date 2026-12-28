@@ -7,10 +7,10 @@ use std::process::ExitCode;
 use fastspicetify::Theme;
 use fastspicetify::market::{self, Choice};
 
-const USAGE: &str = "fastspicetify use <theme folder> [scheme]   copy a theme into spotifast and choose it
-fastspicetify scheme <name>                 change the colour scheme
-fastspicetify list                          show the installed themes and their schemes
-fastspicetify off                           go back to spotifast's own look
+const USAGE: &str = "fastspicetify_cli use <theme folder> [scheme]   copy a theme into spotifast and choose it
+fastspicetify_cli scheme <name>                 change the colour scheme
+fastspicetify_cli list                          show the installed themes and their schemes
+fastspicetify_cli off                           go back to spotifast's own look
 
 SPOTIFAST_CONFIG names another spotifast config folder.
 Restart spotifast to see a change.";

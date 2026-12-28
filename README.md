@@ -33,12 +33,12 @@ spotifast keeps its own layout under every theme. Without a theme it looks and r
 
 [Releases](https://github.com/doroshtm/fastspicetify/releases/latest) has a build for Windows and one for Linux, both for 64-bit Intel and AMD.
 
-- **Windows:** unpack the zip and open `spotifast-themed.exe`.
-- **Linux:** unpack the archive and run `spotifast-themed`. It needs glibc 2.34 and PipeWire 0.3.50 or newer, as in Ubuntu 24.04, Debian 12 and Rocky Linux 9. Ubuntu 22.04 is too old.
+- **Windows:** unpack the zip and open `fastspicetify.exe`.
+- **Linux:** unpack the archive and run `fastspicetify`. It needs glibc 2.34 and PipeWire 0.3.50 or newer, as in Ubuntu 24.04, Debian 12 and Rocky Linux 9. Ubuntu 22.04 is too old.
 
 ```bash
 tar xzf fastspicetify-*-linux-x64.tar.gz
-./fastspicetify-*-linux-x64/spotifast-themed
+./fastspicetify-*-linux-x64/fastspicetify
 ```
 
 ## Build
@@ -71,14 +71,14 @@ cd fastspicetify
 bash build.sh
 ```
 
-Either script downloads spotifast 0.19.0, applies the patch in `patches/`, and puts `spotifast-themed` and `fastspicetify` in `dist`. The last step is slow: allow 10 minutes or more. MilkDrop and Soloist's visualisers are left out of this build.
+Either script downloads spotifast 0.19.0, applies the patch in `patches/`, and puts the app, `fastspicetify`, and its command-line tool, `fastspicetify_cli`, in `dist`. The last step is slow: allow 10 minutes or more. MilkDrop and Soloist's visualisers are left out of this build.
 
 ## Use
 
-Open `spotifast-themed` and pick a theme on its Themes page. Signing in works as in spotifast.
+Open `fastspicetify` and pick a theme on its Themes page. Signing in works as in spotifast.
 
 - **With spotifast installed,** both share settings and sign-in. Its Flatpak on Linux keeps its own, so there you sign in again.
-- **With a portable spotifast,** which only Windows has, put both programs in its folder, beside `spotifast-portable.txt`. Keep the name `spotifast-themed.exe`: spotifast's updater replaces a portable copy named `spotifast.exe` with the original app.
+- **With a portable spotifast,** which only Windows has, put both programs in its folder, beside `spotifast-portable.txt`. Keep the name `fastspicetify.exe`: spotifast's updater replaces a portable copy named `spotifast.exe` with the original app.
 
 Only one of the two apps can be open at a time.
 
@@ -86,12 +86,12 @@ To use a theme folder of your own, choose it from a terminal and restart the app
 
 ```powershell
 # Windows
-.\fastspicetify.exe use C:\path\to\theme-folder Dark-Base
+.\fastspicetify_cli.exe use C:\path\to\theme-folder Dark-Base
 ```
 
 ```bash
 # Linux
-./fastspicetify use ~/path/to/theme-folder Dark-Base
+./fastspicetify_cli use ~/path/to/theme-folder Dark-Base
 ```
 
 ## Safety

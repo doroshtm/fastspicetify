@@ -34,14 +34,14 @@ try {
 }
 $dist = "$root\dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
-Copy-Item "$built\release\spotifast.exe" "$dist\spotifast-themed.exe"
-Copy-Item "$built\release\fastspicetify.exe" $dist
-foreach($program in 'spotifast-themed.exe', 'fastspicetify.exe') {
+Copy-Item "$built\release\spotifast.exe" "$dist\fastspicetify.exe"
+Copy-Item "$built\release\fastspicetify_cli.exe" $dist
+foreach($program in 'fastspicetify.exe', 'fastspicetify_cli.exe') {
     $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$dist\$program"))
     if($text.Contains((Split-Path $user -Leaf) + '\') -or $text.Contains($user)) {
         throw "$program still names a folder of this computer"
     }
 }
 $zip = "$dist\fastspicetify-$Version-windows-x64.zip"
-Compress-Archive -Force -DestinationPath $zip -Path "$dist\spotifast-themed.exe", "$dist\fastspicetify.exe", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.md"
+Compress-Archive -Force -DestinationPath $zip -Path "$dist\fastspicetify.exe", "$dist\fastspicetify_cli.exe", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.md"
 Get-FileHash $zip | Select-Object Hash, Path | Format-List

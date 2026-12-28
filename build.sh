@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# makes dist/spotifast-themed (with Spicetify themes) and dist/fastspicetify on Linux from a clean spotifast
+# makes dist/fastspicetify (with Spicetify themes) and dist/fastspicetify_cli on Linux from a clean spotifast
 # bash build.sh [--demo]
 set -euo pipefail
 version=0.19.0
@@ -21,6 +21,6 @@ fi
 
 mkdir -p "$root/dist"
 # spotifast's updater only replaces a file named spotifast
-install -m 755 "$root/spotifast/target/release/spotifast" "$root/dist/spotifast-themed"
-install -m 755 "$root/engine/target/release/fastspicetify" "$root/dist/fastspicetify"
+install -m 755 "$root/spotifast/target/release/spotifast" "$root/dist/fastspicetify"
+install -m 755 "$root/engine/target/release/fastspicetify_cli" "$root/dist/fastspicetify_cli"
 echo "done: $root/dist"
