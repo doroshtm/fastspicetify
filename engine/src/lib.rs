@@ -13,5 +13,8 @@ pub mod style;
 pub mod theme;
 pub mod value;
 
+// the release this is, which the app compares with the newest one
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub use script::{Button, Engine, Entry, Extension, Extra, Library, Picture, Player, Pointer, Request, Song, Warp};
 pub use theme::{Rgb, Theme};

@@ -70,6 +70,20 @@ Restyling after a song change takes a few milliseconds: 2.1 for Hazy, 2.6 for Dr
 - A theme's pictures are only loaded from Spotify's servers or from addresses written in the theme, since one a script makes up could tell its server what is playing. An extension's may also come from the servers its code names.
 - The themed app is never replaced by spotifast's updater, as long as it keeps its own name.
 
+## Updates
+
+The app uses spotifast's updater (`fastframe-update`) with this repository's releases. It looks at the newest one at start and once a day, downloads its package, checks it against `checksums.txt`, and swaps the program at the next start. If the new one does not start, the old one comes back.
+
+- It only replaces a copy with `fastspicetify-portable.txt` beside it, which the packages have and a build of your own does not. Any other copy is told about the release and shown its page.
+- If you go back to an older version on purpose, the app does not update you again to the one you left, only to later ones. It remembers that one under a name of its own, since spotifast uses the same settings file and its version numbers are higher.
+
+To release version x.y.z:
+
+1. Set it in `engine/Cargo.toml` and build, which also puts it in `spotifast/Cargo.lock`.
+2. Run `tools/publish.ps1 -Version x.y.z` on Windows and `bash tools/publish.sh x.y.z` on Linux, and put both packages in `dist/`.
+3. Run `bash tools/checksums.sh x.y.z`.
+4. Publish a release tagged `vx.y.z` with both packages and `checksums.txt`. Without that file nobody is updated.
+
 ## Backgrounds
 
 Where a theme's background comes from, in this order:

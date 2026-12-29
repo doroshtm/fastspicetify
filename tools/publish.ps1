@@ -3,6 +3,10 @@ param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $user = $env:USERPROFILE
+# the app compares this with the newest release, so a wrong one would update for ever or never
+if((Get-Content "$root\engine\Cargo.toml" -Raw) -notmatch "(?m)^version = `"$([regex]::Escape($Version))`"") {
+    throw "engine\Cargo.toml has another version than $Version"
+}
 [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
 # these last as long as the window, and would change what is built in it later
 $names = 'CARGO_ENCODED_RUSTFLAGS', 'CFLAGS', 'CXXFLAGS', 'CARGO_PROFILE_RELEASE_STRIP', 'CARGO_TARGET_DIR'
@@ -42,6 +46,24 @@ foreach($program in 'fastspicetify.exe', 'fastspicetify_cli.exe') {
         throw "$program still names a folder of this computer"
     }
 }
-$zip = "$dist\fastspicetify-$Version-windows-x64.zip"
-Compress-Archive -Force -DestinationPath $zip -Path "$dist\fastspicetify.exe", "$dist\fastspicetify_cli.exe", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.md"
-Get-FileHash $zip | Select-Object Hash, Path | Format-List
+# the updater looks for exactly these names, whichever compiler was used
+$name = "fastspicetify-v$Version-x86_64-pc-windows-msvc"
+$folder = "$dist\$name"
+if(Test-Path $folder) {
+    Remove-Item -Recurse -Force $folder
+}
+New-Item -ItemType Directory $folder | Out-Null
+Copy-Item "$dist\fastspicetify.exe", "$dist\fastspicetify_cli.exe", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.md" $folder
+# with this beside it the app may replace itself
+[IO.File]::WriteAllText("$folder\fastspicetify-portable.txt", "fastspicetify-portable-v1`n")
+$zip = "$dist\$name.zip"
+if(Test-Path $zip) {
+    Remove-Item $zip
+}
+# Compress-Archive writes the folder with backslashes, which the updater would not find
+& "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $dist $name
+if($LASTEXITCODE -ne 0) {
+    throw "tar failed with $LASTEXITCODE"
+}
+Remove-Item -Recurse -Force $folder
+"made $zip, now run tools/checksums.sh $Version"

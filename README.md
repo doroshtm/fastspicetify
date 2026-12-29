@@ -33,13 +33,17 @@ spotifast keeps its own layout under every theme. Without a theme it looks and r
 
 [Releases](https://github.com/doroshtm/fastspicetify/releases/latest) has a build for Windows and one for Linux, both for 64-bit Intel and AMD.
 
-- **Windows:** unpack the zip and open `fastspicetify.exe`.
+- **Windows:** unpack the zip where the app should stay and open `fastspicetify.exe`.
 - **Linux:** unpack the archive and run `fastspicetify`. It needs glibc 2.34 and PipeWire 0.3.50 or newer, as in Ubuntu 24.04, Debian 12 and Rocky Linux 9. Ubuntu 22.04 is too old.
 
 ```bash
-tar xzf fastspicetify-*-linux-x64.tar.gz
-./fastspicetify-*-linux-x64/fastspicetify
+tar xzf fastspicetify-v*-linux-gnu.tar.gz
+./fastspicetify-v*-linux-gnu/fastspicetify
 ```
+
+The first start adds fastspicetify to the Start menu, or to the applications menu on Linux. If you delete that entry, it stays deleted.
+
+**Autoupdates**: the app looks once a day for updates, downloads a new version and installs it the next time it starts. Settings can turn this off. For it to work, keep `fastspicetify-portable.txt`, which comes in the download, beside the app. The command-line tool is not updated with it.
 
 ## Build
 
@@ -78,7 +82,7 @@ Either script downloads spotifast 0.19.0, applies the patch in `patches/`, and p
 Open `fastspicetify` and pick a theme on its Themes page. Signing in works as in spotifast.
 
 - **With spotifast installed,** both share settings and sign-in. Its Flatpak on Linux keeps its own, so there you sign in again.
-- **With a portable spotifast,** which only Windows has, put both programs in its folder, beside `spotifast-portable.txt`. Keep the name `fastspicetify.exe`: spotifast's updater replaces a portable copy named `spotifast.exe` with the original app.
+- **With portable spotifast,** which only Windows has, put everything from the zip in its folder, beside `spotifast-portable.txt`. Keep the name `fastspicetify.exe`: spotifast's updater replaces a portable copy named `spotifast.exe` with the original app.
 
 Only one of the two apps can be open at a time.
 
